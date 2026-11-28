@@ -22,41 +22,75 @@ apps/
 
 ## Quick Start
 
+**Windows (PowerShell):** create a virtual environment first, then pass its
+Python to the setup script.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+powershell -File scripts/setup_dev.ps1 -VenvPythonDir ".\.venv\Scripts\python.exe"
+pfa --help
+```
+
+**macOS / Linux:**
+
 ```bash
-# Windows
-powershell -File scripts/setup_dev.ps1
-
-# macOS / Linux
-bash scripts/setup_dev.sh
-
-# Verify installation
+python -m venv .venv
+source .venv/bin/activate
+bash scripts/setup_dev.sh .venv/bin/python
 pfa --help
 ```
 
 ## Development Install
 
-All packages are installed in **editable mode** (`pip install -e`), so changes
-to the source are picked up without reinstalling. Requires **Python >= 3.12**.
+All packages are installed in **editable mode** (`uv pip install -e` or
+`pip install -e`), so changes to the source are picked up without reinstalling.
+Requires **Python >= 3.12**.
 
-**Option A — setup script (recommended):** installs every package in the
-correct dependency order (`pfa-ir-schema` → `pfa-fx` → `pfa-parser` →
-`pfa-ir-consolidator` → `pfa-analysis` → `pfa-cli`).
+**Option A — setup script (recommended):** installs `pytest` and every package
+in the correct dependency order (`pfa-ir-schema` → `pfa-fx` → `pfa-parser` →
+`pfa-ir-consolidator` → `pfa-analysis` → `pfa-cli`). Neither setup script
+creates a virtual environment: you provide the venv's Python, and all installs
+go into that interpreter. If `uv` is on PATH, installs use `uv pip`; otherwise
+they use the venv's `pip`.
 
-```bash
-# Windows
-powershell -File scripts/setup_dev.ps1
+```powershell
+# Windows — create your venv first (uv or stdlib venv)
+uv venv .venv
+powershell -File scripts/setup_dev.ps1 -VenvPythonDir ".venv\Scripts\python.exe"
 
-# macOS / Linux
-bash scripts/setup_dev.sh
+# To use the venv's pip instead of uv pip, add -NoUv
+powershell -File scripts/setup_dev.ps1 -VenvPythonDir ".venv\Scripts\python.exe" -NoUv
 ```
 
-**Option B — manual:** create a virtual environment first (recommended), then
-install each package from the repo root.
+```bash
+# macOS / Linux — create your venv first (uv or stdlib venv)
+uv venv .venv
+bash scripts/setup_dev.sh .venv/bin/python
+
+# To use the venv's pip instead of uv pip, add --no-uv
+bash scripts/setup_dev.sh .venv/bin/python --no-uv
+```
+
+### setup script options
+
+| Script | Option | Required | Description |
+|--------|--------|----------|-------------|
+| `setup_dev.ps1` | `-VenvPythonDir <path>` | Yes | Target venv's `python.exe` path, or its `Scripts`/`bin` directory. |
+| `setup_dev.ps1` | `-NoUv` | No | Use the venv's `pip` instead of `uv pip`, even when `uv` is on PATH. |
+| `setup_dev.sh` | `<venv-python-or-dir>` | Yes | Target venv's `python` path, or its `bin`/`Scripts` directory. |
+| `setup_dev.sh` | `--no-uv` | No | Use the venv's `pip` instead of `uv pip`, even when `uv` is on PATH. |
+
+Neither script creates a venv; installs go only into the interpreter you pass.
+
+**Option B — manual:** create a virtual environment first, then install each
+package from the repo root.
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 
+pip install pytest
 pip install -e packages/pfa-ir-schema
 pip install -e packages/pfa-fx
 pip install -e packages/pfa-ir-verifier
