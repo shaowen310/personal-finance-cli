@@ -61,6 +61,7 @@ install_pkg() {
 }
 
 install_pkg "pytest" pytest
+install_pkg "pytest-cov" pytest-cov
 install_pkg "pfa-ir-schema (leaf dependency, must go first)" -e "$REPO_ROOT/packages/pfa-ir-schema"
 install_pkg "pfa-fx (leaf FX dependency)" -e "$REPO_ROOT/packages/pfa-fx"
 install_pkg "pfa-ir-verifier" -e "$REPO_ROOT/packages/pfa-ir-verifier"

@@ -47,8 +47,8 @@ All packages are installed in **editable mode** (`uv pip install -e` or
 `pip install -e`), so changes to the source are picked up without reinstalling.
 Requires **Python >= 3.12**.
 
-**Option A — setup script (recommended):** installs `pytest` and every package
-in the correct dependency order (`pfa-ir-schema` → `pfa-fx` → `pfa-parser` →
+**Option A — setup script (recommended):** installs `pytest`, `pytest-cov`, and
+every package in the correct dependency order (`pfa-ir-schema` → `pfa-fx` → `pfa-parser` →
 `pfa-ir-consolidator` → `pfa-analysis` → `pfa-cli`). Neither setup script
 creates a virtual environment: you provide the venv's Python, and all installs
 go into that interpreter. If `uv` is on PATH, installs use `uv pip`; otherwise
@@ -91,6 +91,7 @@ python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 
 pip install pytest
+pip install pytest-cov
 pip install -e packages/pfa-ir-schema
 pip install -e packages/pfa-fx
 pip install -e packages/pfa-ir-verifier

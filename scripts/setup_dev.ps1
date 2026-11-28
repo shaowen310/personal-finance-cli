@@ -31,6 +31,7 @@ if ($UseUv) {
 
 $Targets = @(
     @{ Label = "pytest"; Args = @("pytest") }
+    @{ Label = "pytest-cov"; Args = @("pytest-cov") }
     @{ Label = "pfa-ir-schema (leaf dependency, must go first)"; Args = @("-e", (Join-Path $RepoRoot "packages/pfa-ir-schema")) }
     @{ Label = "pfa-fx (leaf FX dependency)"; Args = @("-e", (Join-Path $RepoRoot "packages/pfa-fx")) }
     @{ Label = "pfa-ir-verifier"; Args = @("-e", (Join-Path $RepoRoot "packages/pfa-ir-verifier")) }
