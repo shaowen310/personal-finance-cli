@@ -1,5 +1,7 @@
 $RepoRoot = Resolve-Path (Join-Path $PSScriptRoot "..")
 Write-Host "Installing all packages in development mode (repo: $RepoRoot)..."
+Write-Host "Installing pytest..."
+pip install pytest
 Write-Host "Installing pfa-ir-schema (leaf dependency, must go first)..."
 pip install -e (Join-Path $RepoRoot "packages/pfa-ir-schema")
 Write-Host "Installing pfa-fx (leaf FX dependency)..."
