@@ -80,10 +80,13 @@ them with `pfa consolidate`, then generates the finance report with
 ```powershell
 # Prompts for year/month (defaults: this year / last month):
 .\build_monthly_report.ps1
-# or explicit:
+# or specify both in one token (YYYYMM or YYYY-MM):
+.\build_monthly_report.ps1 -Period 202607
+.\build_monthly_report.ps1 -Period 2026-07
+# or use the separate parameters:
 .\build_monthly_report.ps1 -Year 2026 -Month 7
 # exclude the following month's credit-card statements:
-.\build_monthly_report.ps1 -Year 2026 -Month 7 -ExcludeNextMonthCC
+.\build_monthly_report.ps1 -Period 202607 -ExcludeNextMonthCC
 ```
 
 Notes:

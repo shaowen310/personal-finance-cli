@@ -3,13 +3,17 @@
 Build a consolidated IR JSON and a finance report for a given year/month.
 
 .DESCRIPTION
-Prompts for a year and month, then:
+Accepts -Period YYYYMM (or -Year/-Month, or prompts when omitted), then:
   1. Gathers every *.ir.json under <IrRoot> whose filename embeds the YYYYMM
      (e.g. DBS_202606_cons.ir.json).
   2. Consolidates them into <ReportRoot>\<YYYYMM>\<YYYYMM>.ir.json via the
      `pfa consolidate` command (using the `pfa` CLI on PATH).
   3. Generates the finance report via `pfa analyze -m <YYYYMM>` into the same
      monthly folder.
+
+.PARAMETER Period
+Year/month as a single token: YYYYMM (e.g. 202607) or YYYY-MM (e.g. 2026-07).
+When supplied, -Year and -Month are ignored.
 
 .PARAMETER Year
 Year (e.g. 2026). If omitted you are prompted (default when blank: current year).
@@ -33,6 +37,8 @@ Pass -ExcludeNextMonthCC to skip that and use only month M's statements.
 
 .EXAMPLE
 .\build_monthly_report.ps1
+.\build_monthly_report.ps1 -Period 202607
+.\build_monthly_report.ps1 -Period 2026-07 -ExcludeNextMonthCC
 .\build_monthly_report.ps1 -Year 2026 -Month 6
 .\build_monthly_report.ps1 -Year 2026 -Month 7 -ExcludeNextMonthCC
 #>
@@ -41,6 +47,7 @@ Pass -ExcludeNextMonthCC to skip that and use only month M's statements.
 param(
     [int]$Year    = 0,
     [int]$Month   = 0,
+    [string]$Period      = '',
     [string]$IrRoot      = '',
     [string]$ReportRoot  = '',
     [switch]$ExcludeNextMonthCC,
@@ -59,6 +66,20 @@ $ErrorActionPreference = 'Stop'
 $scriptDir = if ($PSScriptRoot) { $PSScriptRoot } else { (Get-Location).Path }
 if (-not $IrRoot)     { $IrRoot     = Join-Path $scriptDir 'ir' }
 if (-not $ReportRoot) { $ReportRoot = Join-Path $scriptDir 'report\monthly' }
+
+# A single -Period token can replace -Year / -Month.
+if ($Period) {
+    $p = $Period.Trim()
+    if ($p -match '^(\d{4})(\d{2})$' -or $p -match '^(\d{4})-(\d{1,2})$') {
+        if ($Year -gt 0 -or $Month -gt 0) {
+            Write-Warning "-Period supplied; -Year/-Month are ignored."
+        }
+        $Year  = [int]$Matches[1]
+        $Month = [int]$Matches[2]
+    } else {
+        throw "Invalid -Period '$Period'. Use YYYYMM (e.g. 202607) or YYYY-MM (e.g. 2026-07)."
+    }
+}
 
 # ---------------------------------------------------------------------------
 # Collect year / month
