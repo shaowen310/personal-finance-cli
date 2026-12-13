@@ -45,6 +45,7 @@ def _add_analyze_args(p: argparse.ArgumentParser) -> None:
     _ = p.add_argument("--api-key", help="OpenAI API key (default: $OPENAI_API_KEY)")
     _ = p.add_argument("--base-url", help="OpenAI-compatible base URL (default: $OPENAI_BASE_URL or https://api.openai.com/v1)")
     _ = p.add_argument("--no-categorize", action="store_true", help="Skip auto-categorization (use existing categories.json or none)")
+    _ = p.add_argument("--reuse-categories", action="store_true", help="Reuse an existing categories.json instead of regenerating it")
     _ = p.add_argument(
         "--cost-basis",
         help="Path to cost_basis.json for unrealized P&L (for --dashboard-json)",
@@ -105,15 +106,16 @@ def _run_analyze(args: argparse.Namespace) -> int:
         return 0
 
     # ---- categorization ---------------------------------------------------
-    # Unless an explicit --categories file is given, auto-generate
-    # categories.json next to the IR (reusing an existing one if present).
+    # By default, regenerate categories.json next to the IR using the rules so
+    # rule changes take effect on every run. --reuse-categories opts into the
+    # old cached behaviour.
     categories_path = in_path.with_name("categories.json")
     if args.no_categorize:
         if not categories_path.exists():
             categories_path = None
     elif args.categories:
         categories_path = Path(args.categories)
-    elif categories_path.exists():
+    elif args.reuse_categories and categories_path.exists():
         print(f"Reusing existing categories: {categories_path.name}")
     else:
         rules = Path(args.rules) if args.rules else DEFAULT_RULES_PATH

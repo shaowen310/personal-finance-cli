@@ -98,10 +98,11 @@ Notes:
   - `<YYYYMM>.ir.json` — consolidated IR
   - `<YYYYMM>_Finance_Report.md` — balance sheet, cash flow, income/expense/
     transfer breakdowns
-- Categorization runs inside `pfa analyze` (reusing/generating `categories.json`
-  next to the consolidated IR). Pass `-Llm` to use the LLM fallback for
-  uncategorized transactions (`-LlmModel`, `-LlmApiKey`, `-LlmBaseUrl`); use
-  `-SkipCategorize` to skip it.
+- Categorization runs inside `pfa analyze`; `categories.json` is regenerated on
+  every run so rule changes take effect immediately. Use
+  `pfa analyze --reuse-categories` if you explicitly want the cached mapping.
+  Pass `-Llm` to use the LLM fallback for uncategorized transactions
+  (`-LlmModel`, `-LlmApiKey`, `-LlmBaseUrl`); use `-SkipCategorize` to skip it.
 
 ## Outputs
 

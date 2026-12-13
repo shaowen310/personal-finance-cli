@@ -177,9 +177,10 @@ Remove-Item $stdFile, $errFile -ErrorAction SilentlyContinue
 if (-not (Test-Path $irOut)) { throw "Consolidated IR was not produced: $irOut" }
 
 # ---------------------------------------------------------------------------
-# 2.5) Categorization is now performed inside `pfa analyze` (it generates
-#      categories.json next to the consolidated IR when missing and reuses it
-#      otherwise). LLM credentials are passed via OPENAI_* env vars below.
+# 2.5) Categorization is performed inside `pfa analyze`. By default it
+#      regenerates categories.json next to the consolidated IR so rule changes
+#      take effect on every run. LLM credentials are passed via OPENAI_* env
+#      vars below.
 # ---------------------------------------------------------------------------
 
 # ---------------------------------------------------------------------------

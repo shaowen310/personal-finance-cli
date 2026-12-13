@@ -78,10 +78,12 @@ def parse(input_path: str, output_path: str | None) -> None:
               help="OpenAI-compatible base URL (default: $OPENAI_BASE_URL or https://api.openai.com/v1)")
 @click.option("--no-categorize", is_flag=True,
               help="Skip auto-categorization (use existing categories.json or none)")
+@click.option("--reuse-categories", is_flag=True,
+              help="Reuse an existing categories.json instead of regenerating it")
 def analyze(month: str | None, start_date: str | None, end_date: str | None,
             input_path: str | None, output: str | None, rules_path: str | None,
             llm: bool, model: str, api_key: str | None, base_url: str | None,
-            no_categorize: bool) -> None:
+            no_categorize: bool, reuse_categories: bool) -> None:
     """Run financial analysis for a date range.
 
     Date formats:
@@ -89,10 +91,11 @@ def analyze(month: str | None, start_date: str | None, end_date: str | None,
       - YYYYMM for whole months (e.g. 202608 for August 2026)
 
     Categorization:
-      When no explicit --categories file is supplied, this command
-      auto-generates categories.json next to the consolidated IR (reusing an
-      existing one if present) so the report shows categorized income/expense.
-      Use --no-categorize to skip this and report raw (Uncategorized) data.
+      By default this command regenerates categories.json next to the
+      consolidated IR using the rules file, so updated rules take effect on
+      every run. Pass --reuse-categories to keep an existing categories.json.
+      Use --no-categorize to skip generation entirely and report raw
+      (Uncategorized) data.
 
     \b
     Examples:
@@ -163,35 +166,34 @@ def analyze(month: str | None, start_date: str | None, end_date: str | None,
         # Honour an existing categories.json, but never generate one.
         if not categories_path.exists():
             categories_path = None
+    elif reuse_categories and categories_path.exists():
+        click.echo(f"Reusing existing categories: {categories_path.name}")
     else:
-        if categories_path.exists():
-            click.echo(f"Reusing existing categories: {categories_path.name}")
-        else:
-            rules = Path(rules_path) if rules_path else DEFAULT_RULES_PATH
-            click.echo(
-                "Categorizing transactions (rules: "
-                f"{rules.name if rules.exists() else 'MISSING — few categories'})..."
+        rules = Path(rules_path) if rules_path else DEFAULT_RULES_PATH
+        click.echo(
+            "Categorizing transactions (rules: "
+            f"{rules.name if rules.exists() else 'MISSING — few categories'})..."
+        )
+        try:
+            cats = categorize(
+                in_path,
+                rules,
+                use_llm=llm,
+                model=model,
+                api_key=api_key,
+                base_url=base_url,
             )
-            try:
-                cats = categorize(
-                    in_path,
-                    rules,
-                    use_llm=llm,
-                    model=model,
-                    api_key=api_key,
-                    base_url=base_url,
-                )
-                write_categories(cats, categories_path)
-                click.echo(
-                    f"Categorized -> {categories_path.name} ({len(cats)} transactions)"
-                )
-            except Exception as exc:  # noqa: BLE001 -- degrade to Uncategorized
-                click.echo(
-                    f"WARNING: categorization failed ({exc}); "
-                    "report will show Uncategorized.",
-                    err=True,
-                )
-                categories_path = None
+            write_categories(cats, categories_path)
+            click.echo(
+                f"Categorized -> {categories_path.name} ({len(cats)} transactions)"
+            )
+        except Exception as exc:  # noqa: BLE001 -- degrade to Uncategorized
+            click.echo(
+                f"WARNING: categorization failed ({exc}); "
+                "report will show Uncategorized.",
+                err=True,
+            )
+            categories_path = None
 
     md = render_consolidated_report(
         in_path,
