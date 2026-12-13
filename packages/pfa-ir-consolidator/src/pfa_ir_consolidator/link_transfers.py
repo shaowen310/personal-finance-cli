@@ -8,8 +8,9 @@ pairs where money moved between accounts:
   * **Intra-bank**: current accounts at the *same* institution (e.g.
     DBS Savings → DBS Current $500).
   * **Currency Conversion**: multi-currency internal transfers within the same
-    bank (e.g. UOB "Currency Conversion" SGD↔JPY, SGD↔USD). Matched by
-    description prefix "Currency Conversion" and a shared trailing numeric ID.
+    bank (e.g. UOB "Currency Conversion" SGD↔JPY, UOB "Funds Transfer
+    mBK-<own account>" SGD↔JPY, or ICBC same-description cross-currency legs).
+    Matched by a shared reference/description signal rather than equal amounts.
   * **CC Payment**: credit card payments from a current account to a credit
     card at the *same* institution (e.g. Current Account → Credit Card $500).
     Matched by absolute amount (not sum, since both sides can be negative).
@@ -34,8 +35,11 @@ Linking rules (all must hold):
      (avoids interfering with FD↔CA linking handled by ``link_fd_to_ca``)
   4. Inter-bank: different institutions; intra-bank: same institution, different
      current accounts.
-  5. Currency conversion: same institution, both descriptions contain
-     "Currency Conversion" and share the same trailing numeric reference ID.
+  5. Currency conversion: same institution, different currency, opposite cash
+     direction, and one of these shared signals: "Currency Conversion" with a
+     common reference ID, identical descriptions at ICBC, or UOB
+     "Funds Transfer mBK-<destination account>" paired with a credit that names
+     the source currency and amount.
 
 When a pair is matched:
   * ``is_internal_transfer = True`` on BOTH transactions
@@ -60,7 +64,7 @@ from __future__ import annotations
 
 import re
 from datetime import date, datetime
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import cast
 
 # JSONValue lives in the schema submodule but is not re-exported by the
@@ -405,6 +409,14 @@ def link_intra_bank_transfers(statement: ParsedStatement) -> ParsedStatement:
 
 _CC_DESC_RE = re.compile(r"\bCurrency\s+Conversion\b", re.IGNORECASE)
 _CC_ID_RE = re.compile(r"\b(\d{14,20})\b")
+# UOB in-house FX: source leg "Funds Transfer mBK-<destination account>",
+# destination leg "Funds Transfer <SOURCE_CCY> <source amount>".
+_MBK_FX_DEBIT_RE = re.compile(
+    r"\bFunds\s+Transfer\s+mBK-(\d[\d\s-]*)\b", re.IGNORECASE
+)
+_MBK_FX_CREDIT_RE = re.compile(
+    r"\bFunds\s+Transfer\s+([A-Z]{3})\s+([\d,]+(?:\.\d{1,2})?)\b", re.IGNORECASE
+)
 
 
 def _extract_cc_ref_id(description: str) -> str | None:
@@ -518,7 +530,7 @@ def link_currency_conversions(statement: ParsedStatement) -> ParsedStatement:
 
     # --- Path 2: same-bank FX with no "Currency Conversion" keyword / ref id ---
     # Some banks (e.g. ICBC) print an in-house currency conversion as two legs
-    # that share an *identical* description (e.g. "TRFZHOU SHAOWEN") but differ
+    # that share an *identical* description (e.g. "TRFXXXX XXXX") but differ
     # in currency, posted on the same day at the same institution, with opposite
     # cash-flow direction (one debit, one credit).  The equal description across
     # currencies is the distinguishing signal — a genuine same-bank transfer to a
@@ -572,6 +584,83 @@ def link_currency_conversions(statement: ParsedStatement) -> ParsedStatement:
                     f"({_acct_type_abbr(de[1].account_type)} {de[1].account_no}, "
                     f"{de[2].currency} {de[2].amount:,.2f}, {inst}), "
                     f"same-description FX (desc={_desc!r})"
+                )
+                if warn not in statement.warnings:
+                    statement.warnings.append(warn)
+                break
+
+    # --- Path 3: UOB "Funds Transfer mBK-<own account>" FX pairs ---
+    # UOB prints an in-house FX conversion as two same-day legs at the same bank:
+    #   * source (debit) leg:  "Funds Transfer mBK-<destination account>"
+    #   * destination (credit): "Funds Transfer <SOURCE_CCY> <source amount>"
+    # The destination account number on the debit and the source amount/currency
+    # on the credit identify the pair unambiguously even though the amounts
+    # differ by the exchange rate.
+    account_by_key: dict[tuple[str, str], Account] = {}
+    for acct in statement.accounts:
+        inst = institution_by_account.get(acct.account_no, "")
+        digits = re.sub(r"\D", "", acct.account_no or "")
+        if inst and digits:
+            account_by_key[(inst, digits)] = acct
+
+    debit_candidates: dict[tuple[str, str, str], list[tuple[Account, Transaction]]] = {}
+    for acct in statement.accounts:
+        inst = institution_by_account.get(acct.account_no, "")
+        if not inst:
+            continue
+        for txn in acct.transactions or []:
+            if txn.is_internal_transfer or txn.amount >= 0 or not txn.posted_date:
+                continue
+            if REL_CURRENCY_CONVERSION in (txn.link_labels or []):
+                continue
+            m = _MBK_FX_DEBIT_RE.search(txn.description or "")
+            if not m:
+                continue
+            dest_digits = re.sub(r"\D", "", m.group(1))
+            dest_acct = account_by_key.get((inst, dest_digits))
+            if dest_acct is None or dest_acct.account_no == acct.account_no:
+                continue
+            debit_candidates.setdefault((inst, txn.posted_date, dest_digits), []).append(
+                (acct, txn)
+            )
+
+    for (inst, posted_date, dest_digits), entries in debit_candidates.items():
+        dest_acct = account_by_key[(inst, dest_digits)]
+        for src_acct, src_txn in entries:
+            src_amount = abs(Decimal(str(src_txn.amount)))
+            for dst_txn in dest_acct.transactions or []:
+                if dst_txn.is_internal_transfer or dst_txn.amount <= 0:
+                    continue
+                if dst_txn.posted_date != posted_date:
+                    continue
+                if REL_CURRENCY_CONVERSION in (dst_txn.link_labels or []):
+                    continue
+                if not dst_txn.currency or src_txn.currency == dst_txn.currency:
+                    continue
+                m = _MBK_FX_CREDIT_RE.search(dst_txn.description or "")
+                if not m:
+                    continue
+                if m.group(1).upper() != (src_txn.currency or "").upper():
+                    continue
+                try:
+                    stated_amount = Decimal(m.group(2).replace(",", ""))
+                except InvalidOperation:
+                    continue
+                if abs(stated_amount - src_amount) > Decimal("0.01"):
+                    continue
+
+                _cross_link(
+                    src_txn, dst_txn, labels=(REL_CURRENCY_CONVERSION,), mark_internal=False
+                )
+                matched_pairs += 1
+                warn = (
+                    f"Currency conversion transfer detected: {src_txn.txn_id!r} "
+                    f"({_acct_type_abbr(src_acct.account_type)} {src_acct.account_no}, "
+                    f"{src_txn.currency} {src_txn.amount:,.2f}, {inst}) → "
+                    f"{dst_txn.txn_id!r} "
+                    f"({_acct_type_abbr(dest_acct.account_type)} {dest_acct.account_no}, "
+                    f"{dst_txn.currency} {dst_txn.amount:,.2f}, {inst}), "
+                    f"mBK-FX (source amount {src_amount:,.2f} {src_txn.currency})"
                 )
                 if warn not in statement.warnings:
                     statement.warnings.append(warn)
