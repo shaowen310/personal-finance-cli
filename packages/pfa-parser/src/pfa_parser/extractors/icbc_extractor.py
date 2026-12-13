@@ -5,15 +5,21 @@ Wraps ``icbc_parser.parse_icbc()``.
 
 from __future__ import annotations
 
+import re
 from collections import OrderedDict
 from pathlib import Path
 from decimal import Decimal, InvalidOperation
 from typing import ClassVar, override
 
 from pfa_ir_schema import AccountType, ParsedStatement
-from pfa_ir_schema.relations import REL_FD_PRINCIPAL
+from pfa_ir_schema.relations import REL_FD_INTEREST, REL_FD_PRINCIPAL
 from .base import BaseExtractor
 from ..parsers.icbc_parser import CATxnRow, FDTxnRow
+
+# ICBC's FD transaction table uses "RLV" for an in-place renewal. On the closing
+# leg the Interest column is the amount rolled into the new principal, which the
+# generic FD linker needs in order to synthesise the interest-income twin.
+_ICBC_RLV_RE = re.compile(r"\bRLV\b", re.IGNORECASE)
 
 
 class ICBCExtractor(BaseExtractor):
@@ -144,30 +150,41 @@ class ICBCExtractor(BaseExtractor):
                 signed_amount = Decimal(amt_str) if amt_str else Decimal(0)
                 principal = abs(signed_amount)
                 ccy = str(t.get("ccy", "SGD"))
+                interest_amount = _icbc_parse_balance(t.get("interest_amount"))
+                description = str(t.get("remark", "") or "CLO")
 
                 _ = builder.add_fd_record(
                     deposit_no=str(t.get("seq_no", "")),
                     value_date=_icbc_date_to_iso(str(t.get("value_date", ""))) or None,
                     maturity_date=_icbc_date_to_iso(str(t.get("maturity_date", ""))) or None,
                     interest_rate=str(t.get("rate", "")),
-                    interest_amount=_icbc_parse_balance(t.get("interest_amount")),
+                    interest_amount=interest_amount,
                     principal=principal,
                     currency=ccy,
                 )
 
                 # Build the FD *transaction* purely from the FD table (principal
-                # leg only). Interest is an investment gain, not a balance change
-                # of the FD account, so it is intentionally NOT mirrored here.
-                # balance_after is read from the FD table's Balance column.
+                # leg only), except on an RLV closing leg: there the Interest
+                # column is rolled into the new principal, so carry it on the
+                # transaction to let the generic FD linker synthesise a separate
+                # fd_interest income leg. balance_after comes from the FD table.
+                fd_link_labels = [REL_FD_PRINCIPAL]
+                rollover_interest = None
+                if signed_amount < 0 and _ICBC_RLV_RE.search(description):
+                    rollover_interest = interest_amount
+                    if rollover_interest:
+                        fd_link_labels.append(REL_FD_INTEREST)
+
                 _ = builder.add_transaction(
                     posted_date=_icbc_date_to_iso(
                         str(t.get("deal_date", "") or str(t.get("value_date", "")) or "")
                     ),
                     amount=signed_amount,
                     currency=ccy,
-                    description=str(t.get("remark", "") or "CLO"),
+                    description=description,
                     is_internal_transfer=True,
-                    link_labels=[REL_FD_PRINCIPAL],
+                    link_labels=fd_link_labels,
+                    interest_amount=rollover_interest,
                     balance_after=_icbc_parse_balance(t.get("balance")),
                     extras={"fd_link": {
                         "fd_account_no": acct_no,

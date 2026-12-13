@@ -35,6 +35,10 @@ from pfa_ir_verifier import (
     verify_txn_links,
 )
 
+# Descriptions used by supported banks for an FD that is renewed in place.
+# DBS prints "Renew..." / "New Rollover Deposit"; ICBC prints "RLV".
+_FD_ROLLOVER_RE = re.compile(r"\b(?:renew\w*|rollover|RLV)\b", re.IGNORECASE)
+
 
 def fill_fd_running_balances(statement: ParsedStatement) -> ParsedStatement:
     """Reconstruct ``balance_after`` and ``opening_balance`` for fixed-deposit
@@ -110,7 +114,9 @@ def link_fd_to_ca(statement: ParsedStatement) -> ParsedStatement:
     as a transaction in the funding current/savings account on the same day with
     the opposite sign and equal magnitude. This pass annotates the funding-account
     twin for traceability and sets ``linked_txn_ids`` (a list) bidirectionally so
-    downstream consumers can collapse the double-count.
+    downstream consumers can collapse the double-count. When a renewal prints no
+    funding-account leg at all (DBS rollovers, ICBC ``RLV``), a virtual twin is
+    synthesised so the principal is still classified as an internal transfer.
 
     Bank-agnostic: works for any extractor that emits FIXED_DEPOSIT accounts with
     transactions — e.g. ICBC and DBS. It links *every* FD-account transaction
@@ -227,9 +233,9 @@ def link_fd_to_ca(statement: ParsedStatement) -> ParsedStatement:
                 continue
 
             # PASS 3: no matching CA twin at all. For renewals / rollovers
-            # the money stays within the bank system — synthesise a virtual
-            # CA twin so the principal + interest legs can be linked and
-            # split downstream.
+            # (including ICBC's "RLV") the money stays within the bank system
+            # — synthesise a virtual CA twin so the principal + interest legs
+            # can be linked and split downstream.
             for fl in fd_legs:
                 if fl.txn_id in leg_ca:
                     _link_fd_ca(
@@ -238,7 +244,7 @@ def link_fd_to_ca(statement: ParsedStatement) -> ParsedStatement:
                     )
                 else:
                     desc = fl.description or ""
-                    if re.search(r"renew|rollover", desc, re.IGNORECASE):
+                    if _FD_ROLLOVER_RE.search(desc):
                         _ = _synthesize_ca_twin(statement, fl)
                     else:
                         fl.is_internal_transfer = False
@@ -304,12 +310,21 @@ def _synthesize_ca_twin(
         f"_synthesize_ca_twin called for already-linked FD leg {fd_leg.txn_id!r}"
     )
 
-    # Find the first non-FD account to host the synthetic transactions.
+    # Find a non-FD account to host the synthetic transactions. Prefer one in
+    # the FD leg's currency so a multi-currency ICBC statement does not receive
+    # a CNY virtual leg inside its SGD current account.
     funding_acct = None
+    fallback_acct = None
     for acct2 in statement.accounts:
-        if acct2.account_type != AccountType.FIXED_DEPOSIT.value:
+        if acct2.account_type == AccountType.FIXED_DEPOSIT.value:
+            continue
+        if fallback_acct is None:
+            fallback_acct = acct2
+        if str(acct2.currency or "") == str(fd_leg.currency or ""):
             funding_acct = acct2
             break
+    if funding_acct is None:
+        funding_acct = fallback_acct
     if funding_acct is None:
         return None
 
