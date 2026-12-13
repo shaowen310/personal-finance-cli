@@ -3,10 +3,9 @@
 Convert bank statement PDFs in pdf/<bank>/estatements to IR JSON in ir/<bank>.
 
 .DESCRIPTION
-Uses the conda "doc" environment and the manually installed `pfa` CLI to
-convert every PDF under <PdfRoot>\<bank>\estatements into an intermediate
-representation (IR) JSON file via `pfa parse -o`, written to
-<IrRoot>\<bank>\<stem>.ir.json.
+Uses the installed `pfa` CLI (expected on PATH) to convert every PDF under
+<PdfRoot>\<bank>\estatements into an intermediate representation (IR) JSON file
+via `pfa parse -o`, written to <IrRoot>\<bank>\<stem>.ir.json.
 
 .PARAMETER PdfRoot
 Root folder containing per-bank subfolders that have an "estatements"
@@ -15,17 +14,11 @@ subfolder. Default: <script dir>\pdf
 .PARAMETER IrRoot
 Output folder for IR JSON files. Default: <script dir>\ir
 
-.PARAMETER CondaEnv
-Name of the conda environment in which pfa is installed. Default: doc
-
-.PARAMETER CondaExe
-Path to conda.exe. Auto-detected when not supplied.
-
 .EXAMPLE
 .\convert_estatements_to_ir.ps1
 
 .EXAMPLE
-.\convert_estatements_to_ir.ps1 -PdfRoot D:\stmts -IrRoot D:\ir -CondaEnv doc
+.\convert_estatements_to_ir.ps1 -PdfRoot D:\stmts -IrRoot D:\ir
 
 .PARAMETER Force
 Reprocess every PDF even if a matching, up-to-date IR output already exists.
@@ -35,8 +28,6 @@ Reprocess every PDF even if a matching, up-to-date IR output already exists.
 param(
     [string]$PdfRoot  = '',
     [string]$IrRoot   = '',
-    [string]$CondaEnv = 'doc',
-    [string]$CondaExe = '',
     [switch]$Force
 )
 
@@ -47,48 +38,6 @@ $ErrorActionPreference = 'Stop'
 $scriptDir = if ($PSScriptRoot) { $PSScriptRoot } else { (Get-Location).Path }
 if (-not $PdfRoot) { $PdfRoot = Join-Path $scriptDir 'pdf' }
 if (-not $IrRoot)  { $IrRoot  = Join-Path $scriptDir 'ir' }
-
-# ---------------------------------------------------------------------------
-# Locate conda / the target environment's pfa.exe
-# ---------------------------------------------------------------------------
-function Find-Conda {
-    if ($CondaExe -and (Test-Path $CondaExe)) { return (Resolve-Path $CondaExe).Path }
-    $cmd = Get-Command conda -ErrorAction SilentlyContinue
-    if ($cmd) { return $cmd.Source }
-    foreach ($base in @(
-        "$env:USERPROFILE\miniconda3",
-        "$env:USERPROFILE\anaconda3",
-        "$env:USERPROFILE\miniforge3",
-        "C:\ProgramData\miniconda3",
-        "C:\ProgramData\Anaconda3"
-    )) {
-        $exe = Join-Path $base 'Scripts\conda.exe'
-        if (Test-Path $exe) { return $exe }
-    }
-    throw "conda.exe not found. Pass -CondaExe explicitly."
-}
-
-function Get-PfaPath {
-    param([string]$CondaPath, [string]$EnvName)
-    try {
-        $base = (& $CondaPath info --base 2>$null | Select-Object -First 1).Trim()
-    } catch { $base = '' }
-    if (-not $base) {
-        foreach ($candidate in @(
-            "$env:USERPROFILE\miniconda3",
-            "$env:USERPROFILE\anaconda3",
-            "$env:USERPROFILE\miniforge3"
-        )) {
-            if (Test-Path $candidate) { $base = $candidate; break }
-        }
-    }
-    if (-not $base) { throw "Could not resolve conda base path from $CondaPath." }
-    $pfa = Join-Path $base ("envs\{0}\Scripts\pfa.exe" -f $EnvName)
-    if (-not (Test-Path $pfa)) {
-        throw "pfa not found in env '$EnvName' (expected $pfa). Is pfa installed there?"
-    }
-    return $pfa
-}
 
 # ---------------------------------------------------------------------------
 # Verify prerequisites
@@ -103,10 +52,15 @@ New-Item -ItemType Directory -Force -Path $IrRoot | Out-Null
 $WorkDir = Join-Path $env:TEMP ('pfa_work_{0}' -f [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Force -Path $WorkDir | Out-Null
 
-$conda = Find-Conda
-$pfa    = Get-PfaPath -CondaPath $conda -EnvName $CondaEnv
-Write-Host "conda : $conda"
-Write-Host "pfa   : $pfa (env '$CondaEnv')"
+$pfaCmd = @(Get-Command pfa -CommandType Application -ErrorAction SilentlyContinue)
+if ($pfaCmd.Count -eq 0) {
+    throw "pfa CLI not found on PATH. Install the project dependencies (including the pfa CLI) and make sure 'pfa' is available in this session."
+}
+if ($pfaCmd.Count -gt 1) {
+    Write-Warning ("Multiple pfa executables found on PATH; using the first: {0}" -f $pfaCmd[0].Source)
+}
+$pfa = $pfaCmd[0].Source
+Write-Host "pfa : $pfa"
 
 # ---------------------------------------------------------------------------
 # Convert every PDF in every bank's estatements folder via `pfa parse -o`

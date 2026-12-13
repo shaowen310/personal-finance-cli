@@ -7,7 +7,7 @@ Prompts for a year and month, then:
   1. Gathers every *.ir.json under <IrRoot> whose filename embeds the YYYYMM
      (e.g. DBS_202606_cons.ir.json).
   2. Consolidates them into <ReportRoot>\<YYYYMM>\<YYYYMM>.ir.json via the
-     `pfa consolidate` command (conda "doc" environment).
+     `pfa consolidate` command (using the `pfa` CLI on PATH).
   3. Generates the finance report via `pfa analyze -m <YYYYMM>` into the same
      monthly folder.
 
@@ -24,12 +24,6 @@ Default: <script dir>\ir
 
 .PARAMETER ReportRoot
 Output root for monthly reports. Default: <script dir>\report\monthly
-
-.PARAMETER CondaEnv
-Name of the conda environment in which pfa is installed. Default: doc
-
-.PARAMETER CondaExe
-Path to conda.exe. Auto-detected when not supplied.
 
 .PARAMETER ExcludeNextMonthCC
 By default the consolidation also includes the following month's *_cc_*
@@ -49,8 +43,6 @@ param(
     [int]$Month   = 0,
     [string]$IrRoot      = '',
     [string]$ReportRoot  = '',
-    [string]$CondaEnv    = 'doc',
-    [string]$CondaExe    = '',
     [switch]$ExcludeNextMonthCC,
     [switch]$SkipCategorize,
     [string]$CategoriesRules = '',
@@ -90,58 +82,19 @@ if ($Year -le 0 -or $Month -lt 1 -or $Month -gt 12) {
 $yyyymm = "{0:D4}{1:D2}" -f $Year, $Month
 Write-Host "Building consolidated IR + report for $yyyymm"
 
-# ---------------------------------------------------------------------------
-# Locate conda / the target environment's pfa.exe (via its python path)
-# ---------------------------------------------------------------------------
-function Find-Conda {
-    if ($CondaExe -and (Test-Path $CondaExe)) { return (Resolve-Path $CondaExe).Path }
-    $cmd = Get-Command conda -ErrorAction SilentlyContinue
-    if ($cmd) { return $cmd.Source }
-    foreach ($base in @(
-        "$env:USERPROFILE\miniconda3",
-        "$env:USERPROFILE\anaconda3",
-        "$env:USERPROFILE\miniforge3",
-        "C:\ProgramData\miniconda3",
-        "C:\ProgramData\Anaconda3"
-    )) {
-        $exe = Join-Path $base 'Scripts\conda.exe'
-        if (Test-Path $exe) { return $exe }
-    }
-    throw "conda.exe not found. Pass -CondaExe explicitly."
-}
-
-function Get-EnvPythonPath {
-    param([string]$CondaPath, [string]$EnvName)
-    try {
-        $base = (& $CondaPath info --base 2>$null | Select-Object -First 1).Trim()
-    } catch { $base = '' }
-    if (-not $base) {
-        foreach ($candidate in @(
-            "$env:USERPROFILE\miniconda3",
-            "$env:USERPROFILE\anaconda3",
-            "$env:USERPROFILE\miniforge3"
-        )) {
-            if (Test-Path $candidate) { $base = $candidate; break }
-        }
-    }
-    if (-not $base) { throw "Could not resolve conda base path from $CondaPath." }
-    $py = Join-Path $base ("envs\{0}\python.exe" -f $EnvName)
-    if (-not (Test-Path $py)) {
-        throw "Environment '$EnvName' python not found: $py"
-    }
-    return $py
-}
-
 if (-not (Test-Path $IrRoot)) { throw "IrRoot not found: $IrRoot" }
 $monthDir = Join-Path $ReportRoot $yyyymm
 New-Item -ItemType Directory -Force -Path $monthDir | Out-Null
 
-$conda  = Find-Conda
-$python = Get-EnvPythonPath -CondaPath $conda -EnvName $CondaEnv
-$pfa    = Join-Path (Split-Path $python) 'Scripts\pfa.exe'
-if (-not (Test-Path $pfa)) { throw "pfa.exe not found in env '$CondaEnv': $pfa" }
-Write-Host "conda : $conda"
-Write-Host "pfa   : $pfa (env '$CondaEnv')"
+$pfaCmd = @(Get-Command pfa -CommandType Application -ErrorAction SilentlyContinue)
+if ($pfaCmd.Count -eq 0) {
+    throw "pfa CLI not found on PATH. Install the project dependencies (including the pfa CLI) and make sure 'pfa' is available in this session."
+}
+if ($pfaCmd.Count -gt 1) {
+    Write-Warning ("Multiple pfa executables found on PATH; using the first: {0}" -f $pfaCmd[0].Source)
+}
+$pfa = $pfaCmd[0].Source
+Write-Host "pfa : $pfa"
 
 # ---------------------------------------------------------------------------
 # 1) Collect matching IR files

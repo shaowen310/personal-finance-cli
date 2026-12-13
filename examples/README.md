@@ -1,13 +1,17 @@
 # Examples
 
 A sandbox for trying `pfa` with your own bank statements, driven by two
-PowerShell scripts that wrap the `pfa` CLI (installed in a conda environment).
+PowerShell scripts that wrap the `pfa` CLI (expected on `PATH`).
 
 ## Prerequisites
 
-- `pfa` must be installed in a conda environment. Both scripts default to the
-  environment named **`doc`**; override with `-CondaEnv <name>` (or pass
-  `-CondaExe` if `conda` is not on your `PATH`).
+- `pfa` must be available on `PATH`. Activate the conda env/venv that has it
+  installed (and `pfa_analysis`, used by `build_monthly_report.ps1`) before
+  running the scripts. Neither script looks up conda environments; they only
+  check that `pfa` is available. If `pfa` is missing, install the dev
+  dependencies first via the repo-root setup script:
+  `scripts/setup_dev.ps1 -VenvPythonDir <venv-python>` (Windows) or
+  `scripts/setup_dev.sh <venv-python>` (macOS/Linux).
 - Run the scripts from PowerShell. Paths are resolved relative to the script's
   own folder, so you can run them from anywhere.
 
@@ -58,7 +62,7 @@ for your own organization.
 # From the examples/ folder:
 .\convert_estatements_to_ir.ps1
 # or with overrides:
-.\convert_estatements_to_ir.ps1 -PdfRoot D:\stmts -IrRoot D:\ir -CondaEnv doc
+.\convert_estatements_to_ir.ps1 -PdfRoot D:\stmts -IrRoot D:\ir
 ```
 
 Notes:
