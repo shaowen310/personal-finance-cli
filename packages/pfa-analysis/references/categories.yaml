@@ -154,6 +154,8 @@ rules:
       - CHICKEN SOUP
       - TOFU
       - MITSUYADO
+      - CAFE JUBILANT
+      - KAISHU
       # Cafes & bubble tea
       - STARBUCKS
       - KOI
@@ -282,6 +284,7 @@ rules:
       - CAKEGROWTH
       - GOOGLE CLOUD
       - CENTAURI
+      - CHATGPT
 
   # -------------------------------------------------------------------------
   # 2.9 Expense: Education — tuition, schools, courses, learning subscriptions
@@ -342,6 +345,7 @@ rules:
       - TAXI
       - COMFORT
       - GOJEK
+      - GRAB
       - GRABPAY
       - GRAB MAKATI
       - CABCHARGE
