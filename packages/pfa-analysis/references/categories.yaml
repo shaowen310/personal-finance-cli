@@ -14,8 +14,8 @@
 #   - Income   (Salary, Bonus, Interest, Dividends, Investment,
 #               Cashback, Other)
 #   - Expense  (Groceries, Dining, Transport, Utilities, Shopping, Travel,
-#               Entertainment, Health, Personal Care, Education, Bank Fees, CW,
-#               Tax, Productivity, Other)
+#               Entertainment, Health, Personal Care, Education, Bank Fees,
+#               Insurance, CW, Tax, Productivity, Other)
 #   - Transfer (Internal, External)
 
 categories:
@@ -40,6 +40,7 @@ categories:
   - "Expense: Tax"
   - "Expense: Productivity"
   - "Expense: Bank Fees"
+  - "Expense: Insurance"
   - "Expense: Other"
   - "Transfer: Internal"
   - "Transfer: External"
@@ -356,6 +357,36 @@ rules:
       - SINGTEL
       - STARHUB
       - M1
+
+  # -------------------------------------------------------------------------
+  # 2.15 Expense: Insurance — life, health, travel, motor and home insurance
+  # -------------------------------------------------------------------------
+  - category: "Expense: Insurance"
+    match:
+      # Insurers (specific names)
+      - AIA SINGAPORE
+      - AIA PZ
+      - FWD SINGAPORE
+      - GREAT EASTERN
+      - PRUDENTIAL
+      - AVIVA
+      - ALLIANZ
+      - AXA SINGAPORE
+      - SINGLIFE
+      - INCOME INSURANCE
+      - MSIG
+      - TOKIO MARINE
+      - CHUBB
+      - LIBERTY INSURANCE
+      - QBE
+      # Generic insurance charges
+      - INSURANCE PREMIUM
+      - LIFE INSURANCE
+      - HEALTH INSURANCE
+      - TRAVEL INSURANCE
+      - MOTOR INSURANCE
+      - HOME INSURANCE
+      - INSURANCE
 
   # =========================================================================
   # TRANSFER
