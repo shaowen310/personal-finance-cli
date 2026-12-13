@@ -114,6 +114,10 @@ _TO_STOP_WORDS = {
 _REF_TOKEN_RE = re.compile(r"[A-Z0-9]{6,}")
 _TO_COLON_RE = re.compile(r"\bTO:\s*(.+)", re.IGNORECASE)
 _PAYNOW_FAST_RE = re.compile(r"PAYNOW-?FAST\s+(\S+)\s+(.+)")
+# OCBC FAST PayNow-Mobile transfer: "FAST PAYMENT via PayNow-Mobile to <NAME> ..."
+_PAYNOW_MOBILE_RE = re.compile(
+    r"FAST\s+PAYMENT\s+via\s+PayNow[-\s]?Mobile\s+to\s+(.+)", re.IGNORECASE
+)
 # DBS I-BANK external bank transfer (account number is the payee). Kept
 # DBS-specific (rather than a generic any-bank rule) so it does not fabricate a
 # payee from unrelated descriptions. Tolerates spacing/casing variants
@@ -130,13 +134,14 @@ def extract_to_account(description: str) -> str:
     bank statements:
       * ``... TO: <NAME> ... PAYNOW/OTHER ...``   (DBS FAST PayNow)
       * ``PAYNOW-FAST <ref> <NA/ME> OTHR ...``      (UOB PayNow-FAST)
+      * ``FAST PAYMENT via PayNow-Mobile to <NAME> OTHR-OTHR`` (OCBC)
       * ``Funds Transfer DBS:I-BANK <acct> ...``      (external bank transfer)
       * ``Funds Transfer TOP-UP TO PAYLAH! : <hp>`` (PayLah! top-up)
 
-    For the ``TO:`` / ``PAYNOW-FAST`` forms the name is taken up to the first
-    known stop word or reference token (``[A-Z0-9]{6,}`` containing a digit),
-    which strips trailing purpose codes (RENT, OTHER, ...) and UEN/reference
-    numbers.
+    For the ``TO:`` / ``PAYNOW-FAST`` / PayNow-Mobile forms the name is taken
+    up to the first known stop word or reference token (``[A-Z0-9]{6,}``
+    containing a digit), which strips trailing purpose codes (RENT, OTHER,
+    OTHR-OTHR, ...) and UEN/reference numbers.
     """
     if not description:
         return ""
@@ -146,29 +151,36 @@ def extract_to_account(description: str) -> str:
     if m:
         name = m.group(1).strip()
     else:
-        # 2) UOB PayNow-FAST <ref> <NAME> OTHR ...
-        m = _PAYNOW_FAST_RE.search(d)
+        # 2) OCBC FAST PayNow-Mobile "via PayNow-Mobile to <NAME> OTHR-OTHR"
+        m = _PAYNOW_MOBILE_RE.search(d)
         if m:
-            name = m.group(2).strip()
+            name = m.group(1).strip()
         else:
-            # 3) DBS I-BANK external bank transfer (account number is the payee).
-            #    Tolerates spacing/casing variants and space/dash-grouped account
-            #    numbers.
-            m = _DBANK_RE.search(d)
+            # 3) UOB PayNow-FAST <ref> <NAME> OTHR ...
+            m = _PAYNOW_FAST_RE.search(d)
             if m:
-                acct = re.sub(r"\D", "", m.group(1))
-                if acct:
-                    return f"DBS:I-BANK {acct}"
-            # 4) PayLah! top-up.
-            m = _PAYLAH_RE.search(d)
-            if m:
-                return f"PAYLAH! : {m.group(1)}"
-            return ""
+                name = m.group(2).strip()
+            else:
+                # 4) DBS I-BANK external bank transfer (account number is the payee).
+                #    Tolerates spacing/casing variants and space/dash-grouped account
+                #    numbers.
+                m = _DBANK_RE.search(d)
+                if m:
+                    acct = re.sub(r"\D", "", m.group(1))
+                    if acct:
+                        return f"DBS:I-BANK {acct}"
+                # 5) PayLah! top-up.
+                m = _PAYLAH_RE.search(d)
+                if m:
+                    return f"PAYLAH! : {m.group(1)}"
+                return ""
     tokens = name.split()
     kept: list[str] = []
     for tok in tokens:
         ut = tok.upper().strip(".,():")
-        if ut in _TO_STOP_WORDS:
+        if ut in _TO_STOP_WORDS or any(
+            part in _TO_STOP_WORDS for part in ut.split("-")
+        ):
             break
         if _REF_TOKEN_RE.fullmatch(tok) and any(ch.isdigit() for ch in tok):
             break
