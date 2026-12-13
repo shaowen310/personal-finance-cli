@@ -151,6 +151,8 @@ rules:
       - LEE BAI
       - OMMA CHICKEN
       - CHICKEN SOUP
+      - TOFU
+      - MITSUYADO
       # Cafes & bubble tea
       - STARBUCKS
       - KOI
@@ -212,6 +214,7 @@ rules:
       # Cosmetics / perfumes
       - RU RABO
       # Duty Free
+      - KRIS SHOP
       - LOTTE DUTY FREE
       - SHILLA
 
@@ -242,7 +245,8 @@ rules:
       - NETFLIX
       - SPOTIFY
       - DISNEY
-      # Offline
+      - IGGSINGAPOR
+      # Offline SG Zoo
       - RFA MEMBERSHIP
 
   # -------------------------------------------------------------------------
@@ -310,6 +314,7 @@ rules:
       - MONTHLY FEE
       - CCY CONVERSION FEE
       - OD INT CHARGE
+      - CARD MEMBERSHIP FEE
 
   # -------------------------------------------------------------------------
   # 2.11 Expense: Tax — IRAS income tax, GIRO tax deductions
@@ -338,6 +343,7 @@ rules:
       - GOJEK
       - GRABPAY
       - GRAB MAKATI
+      - CABCHARGE
 
   # -------------------------------------------------------------------------
   # 2.14 Expense: Utilities — electricity, water, telco, town council
