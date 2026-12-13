@@ -105,8 +105,24 @@ def _render_txn_detail_table(out: list[str], entries: list[IncomeExpenseGroup] |
     Internal Transfers "Transactions" table, which mixes inflow and outflow legs
     in one entry), the sign is preserved so the total is a plain arithmetic sum
     that agrees with the section's signed summary total.
+
+    When a ``Counterparty`` column is shown, per-counterparty SGD Eq. subtotal
+    rows are emitted after the transaction rows and before the overall
+    ``Total SGD Eq.`` row.
     """
     totals: dict[str, float] = {}
+
+    def sgd_total(by_ccy: dict[str, float]) -> float:
+        if signed_total:
+            return sum(
+                (convert_to_sgd(net, c, fx_rates) or 0.0)
+                for c, net in by_ccy.items()
+            )
+        return sum(
+            abs(convert_to_sgd(net, c, fx_rates) or 0.0)
+            for c, net in by_ccy.items()
+        )
+
     for entry in entries:
         heading = entry.get(key, "")
         txns = entry.get("transactions", [])
@@ -137,6 +153,7 @@ def _render_txn_detail_table(out: list[str], entries: list[IncomeExpenseGroup] |
                 out.append("| Date | Institution | Account | Account Type | Description | CCY | OC |")
                 out.append("|---|---|---|---|---|---:|---:|")
         ccy_net: dict[str, float] = {}
+        cparty_ccy_net: dict[str, dict[str, float]] = {}
         for t, cparty in zip(txns, cparty_list):
             desc = t["description"].strip().replace("|", "\\|")
             ccy = t.get("currency", "")
@@ -147,6 +164,8 @@ def _render_txn_detail_table(out: list[str], entries: list[IncomeExpenseGroup] |
                 ccy_net[ccy] = ccy_net.get(ccy, 0.0) + amt
                 sgd = convert_to_sgd(amt, ccy, fx_rates)
                 if show_cparty:
+                    by_ccy = cparty_ccy_net.setdefault(cparty, {})
+                    by_ccy[ccy] = by_ccy.get(ccy, 0.0) + amt
                     out.append(
                         f"| {t['date']} | {t.get('bank', '')} | {t.get('account', '')} | "+
                         f"{t.get('account_type', '')} | {cparty_cell} | {desc} | {ccy} | {oc} | {fmt(sgd)} |"
@@ -168,18 +187,20 @@ def _render_txn_detail_table(out: list[str], entries: list[IncomeExpenseGroup] |
                         f"{t.get('account_type', '')} | {desc} | {ccy} | {oc} |"
                     )
         if use_fx:
-            if signed_total:
-                total = sum(
-                    (convert_to_sgd(net, c, fx_rates) or 0.0)
-                    for c, net in ccy_net.items()
-                )
-            else:
-                total = sum(
-                    abs(convert_to_sgd(net, c, fx_rates) or 0.0)
-                    for c, net in ccy_net.items()
-                )
+            total = sgd_total(ccy_net)
             totals[heading] = total
             if show_cparty:
+                subtotals = [
+                    (cparty, sgd_total(by_ccy))
+                    for cparty, by_ccy in cparty_ccy_net.items()
+                ]
+                for cparty, subtotal in sorted(
+                    subtotals, key=lambda item: (-item[1], item[0] or "\uffff")
+                ):
+                    label = (cparty or "(no counterparty)").replace("|", "\\|")
+                    out.append(
+                        f"| | | | | | **{label} subtotal** | | | **{fmt(subtotal)}** |"
+                    )
                 out.append(
                     f"| | | | | | **Total SGD Eq.** | | | **{fmt(total)}** |"
                 )
